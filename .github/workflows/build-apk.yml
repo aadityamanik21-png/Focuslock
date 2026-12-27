@@ -77,7 +77,7 @@ jobs:
             exit "$GRADLE_EXIT"
           fi
 
-      - name: Publish Auto-Update GitHub Release (APK + update.json)
+      - name: Publish Auto-Update GitHub Release & Prepare Portal Assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -112,11 +112,22 @@ jobs:
           }
           EOF
 
-          if [ -f "$SRC_DIR/docs/index.html" ]; then
-            cp -f "$SRC_DIR/docs/index.html" pages_site/index.html
-          elif [ -f "docs/index.html" ]; then
-            cp -f "docs/index.html" pages_site/index.html
+          # Copy ALL portal assets (index.html + play-protect-guide.mp4)
+          if [ -d "$SRC_DIR/docs" ]; then
+            cp -rf "$SRC_DIR/docs/." pages_site/
+          elif [ -d "docs" ]; then
+            cp -rf "docs/." pages_site/
           fi
+
+          # Privacy-blur name & Gmail on Play Protect recording (t=3.05..6.35) & optimize for instant mobile playback
+          if [ -f "pages_site/play-protect-guide.mp4" ] && command -v ffmpeg >/dev/null 2>&1; then
+            echo "Blurring personal account info & optimizing play-protect-guide.mp4..."
+            ffmpeg -y -i "pages_site/play-protect-guide.mp4" \
+              -filter_complex "[0:v]split=2[base][tmp];[tmp]crop=430:195:265:308,boxblur=16:2[blurred];[base][blurred]overlay=265:308:enable='between(t,3.05,6.35)'[vout]" \
+              -map "[vout]" -an -c:v libx264 -preset fast -crf 25 -pix_fmt yuv420p -movflags +faststart \
+              "pages_site/play-protect-guide-clean.mp4" && mv -f "pages_site/play-protect-guide-clean.mp4" "pages_site/play-protect-guide.mp4" || true
+          fi
+
           cp -f release_out/update.json pages_site/latest.json
           touch pages_site/.nojekyll
 
