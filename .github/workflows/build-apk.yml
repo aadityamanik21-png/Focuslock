@@ -112,20 +112,19 @@ jobs:
           }
           EOF
 
-          # Copy ALL portal assets (index.html + play-protect-guide.mp4)
+          # Copy ALL portal assets (index.html + already-redacted play-protect-guide.webm)
           if [ -d "$SRC_DIR/docs" ]; then
             cp -rf "$SRC_DIR/docs/." pages_site/
           elif [ -d "docs" ]; then
             cp -rf "docs/." pages_site/
           fi
 
-          # Privacy-blur name & Gmail on Play Protect recording (t=3.05..6.35) & optimize for instant mobile playback
-          if [ -f "pages_site/play-protect-guide.mp4" ] && command -v ffmpeg >/dev/null 2>&1; then
-            echo "Blurring personal account info & optimizing play-protect-guide.mp4..."
-            ffmpeg -y -i "pages_site/play-protect-guide.mp4" \
-              -filter_complex "[0:v]split=2[base][tmp];[tmp]crop=430:195:265:308,boxblur=16:2[blurred];[base][blurred]overlay=265:308:enable='between(t,3.05,6.35)'[vout]" \
-              -map "[vout]" -an -c:v libx264 -preset fast -crf 25 -pix_fmt yuv420p -movflags +faststart \
-              "pages_site/play-protect-guide-clean.mp4" && mv -f "pages_site/play-protect-guide-clean.mp4" "pages_site/play-protect-guide.mp4" || true
+          # Transcode redacted play-protect-guide.webm -> fast-start H.264 MP4 for universal Android/iOS playback
+          if [ -f "pages_site/play-protect-guide.webm" ] && command -v ffmpeg >/dev/null 2>&1; then
+            echo "Generating H.264 play-protect-guide.mp4 from redacted WebM..."
+            ffmpeg -y -i "pages_site/play-protect-guide.webm" \
+              -an -c:v libx264 -preset fast -crf 24 -pix_fmt yuv420p -movflags +faststart \
+              "pages_site/play-protect-guide.mp4" || true
           fi
 
           cp -f release_out/update.json pages_site/latest.json
