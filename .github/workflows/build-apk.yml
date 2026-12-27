@@ -1,4 +1,4 @@
-name: Build & Publish FocusLock Auto-Update
+name: Build FocusLock APK, Release & Pre-Install Portal
 
 on:
   push:
@@ -7,6 +7,12 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "focuslock-build-and-pages"
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -87,7 +93,7 @@ jobs:
           VERSION_NAME=$(grep -E 'versionName\s*=' "$GRADLE_FILE" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           TAG="v${VERSION_NAME}-b${VERSION_CODE}"
 
-          mkdir -p release_out
+          mkdir -p release_out pages_site
           APK_OUT="release_out/FocusLock-latest.apk"
           cp -f "$APK_SRC" "$APK_OUT"
 
@@ -106,6 +112,14 @@ jobs:
           }
           EOF
 
+          if [ -f "$SRC_DIR/docs/index.html" ]; then
+            cp -f "$SRC_DIR/docs/index.html" pages_site/index.html
+          elif [ -f "docs/index.html" ]; then
+            cp -f "docs/index.html" pages_site/index.html
+          fi
+          cp -f release_out/update.json pages_site/latest.json
+          touch pages_site/.nojekyll
+
           echo "Publishing release $TAG (versionCode=$VERSION_CODE, size=$SIZE_BYTES, sha256=$SHA256)"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -121,8 +135,26 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FocusLock-v6.3-AutoUpdate-debug-apk
+          name: FocusLock-v6.4.2-Production-debug-apk
           path: |
             build_src/app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Pre-Install Portal Artifact for GitHub Pages
+        if: hashFiles('pages_site/index.html') != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages_site
+
+  deploy_pages:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pre-Install Portal to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
