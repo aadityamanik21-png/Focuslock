@@ -52,7 +52,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build Signed APK
+      - name: Build Signed R8 Release APK (120Hz Optimized)
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
@@ -60,7 +60,7 @@ jobs:
             cd build_src
           fi
           set +e
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
           GRADLE_EXIT=${PIPESTATUS[0]}
           set -e
           if [ "$GRADLE_EXIT" -ne 0 ]; then
@@ -87,7 +87,10 @@ jobs:
             SRC_DIR="build_src"
           fi
           GRADLE_FILE="$SRC_DIR/app/build.gradle.kts"
-          APK_SRC="$SRC_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          APK_SRC="$SRC_DIR/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            APK_SRC="$SRC_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          fi
 
           VERSION_CODE=$(grep -E 'versionCode\s*=' "$GRADLE_FILE" | head -n 1 | grep -oE '[0-9]+')
           VERSION_NAME=$(grep -E 'versionName\s*=' "$GRADLE_FILE" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
@@ -108,18 +111,16 @@ jobs:
             "sha256": "${SHA256}",
             "sizeBytes": ${SIZE_BYTES},
             "apkUrl": "${APK_URL}",
-            "releaseNotes": "Mandatory FocusLock v${VERSION_NAME} security & performance update. Update now to continue focusing."
+            "releaseNotes": "FocusLock v${VERSION_NAME} — True 120Hz R8 Release smoothness, fixed schedule alarms, zero-PiP YouTube Study Mode & upgraded popup."
           }
           EOF
 
-          # Copy ALL portal assets (index.html + already-redacted play-protect-guide.webm)
           if [ -d "$SRC_DIR/docs" ]; then
             cp -rf "$SRC_DIR/docs/." pages_site/
           elif [ -d "docs" ]; then
             cp -rf "docs/." pages_site/
           fi
 
-          # Transcode redacted play-protect-guide.webm -> fast-start H.264 MP4 for universal Android/iOS playback
           if [ -f "pages_site/play-protect-guide.webm" ] && command -v ffmpeg >/dev/null 2>&1; then
             echo "Generating H.264 play-protect-guide.mp4 from redacted WebM..."
             ffmpeg -y -i "pages_site/play-protect-guide.webm" \
@@ -138,17 +139,17 @@ jobs:
           else
             gh release create "$TAG" "$APK_OUT" release_out/update.json \
               --title "FocusLock v${VERSION_NAME}" \
-              --notes "FocusLock v${VERSION_NAME} (Build ${VERSION_CODE}) — SHA-256: \`${SHA256}\`" \
+              --notes "FocusLock v${VERSION_NAME} (Build ${VERSION_CODE}) — R8 120Hz Release — SHA-256: \`${SHA256}\`" \
               --latest
           fi
 
-      - name: Upload APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FocusLock-v6.4.2-Production-debug-apk
+          name: FocusLock-v7.0.0-ProductionRelease-apk
           path: |
-            build_src/app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/app-debug.apk
+            build_src/app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Upload Pre-Install Portal Artifact for GitHub Pages
